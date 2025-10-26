@@ -67,6 +67,12 @@ export default function LoginPage() {
     setPassword('');
   };
 
+  const copyTokenToClipboard = () => {
+    if (token) {
+      navigator.clipboard.writeText(token);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
@@ -86,7 +92,7 @@ export default function LoginPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-black"
                   placeholder="Enter your email"
                   required
                 />
@@ -101,7 +107,7 @@ export default function LoginPage() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-black"
                   placeholder="Enter your password"
                   required
                 />
@@ -178,6 +184,13 @@ export default function LoginPage() {
                 {token}
               </div>
             </div>
+
+            <button
+              onClick={copyTokenToClipboard}
+              className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200"
+            >
+              Copy Firebase Token
+            </button>
 
             <button
               onClick={handleLogout}
