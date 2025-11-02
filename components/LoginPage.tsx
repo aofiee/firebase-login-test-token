@@ -6,7 +6,12 @@ import {
   signInWithPopup, 
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
-  User
+  User,
+  fetchSignInMethodsForEmail,
+  linkWithCredential,
+  EmailAuthProvider,
+  linkWithPopup,
+  updatePassword
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 
@@ -27,14 +32,89 @@ export default function LoginPage() {
     try {
       let userCredential;
       if (isSignUp) {
-        userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        try {
+          userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        } catch (err: any) {
+          // Check if email already exists with different provider
+          if (err.code === 'auth/email-already-in-use') {
+            try {
+              // Fetch sign-in methods for this email
+              const signInMethods = await fetchSignInMethodsForEmail(auth, email);
+              
+              if (signInMethods.length > 0) {
+                const existingProvider = signInMethods[0];
+                
+                // If existing account uses email/password (same provider), show regular error
+                if (existingProvider === 'password') {
+                  setError('This email is already registered. Please sign in instead.');
+                  setLoading(false);
+                  return;
+                }
+                // If existing account uses Google, prompt to link
+                else if (existingProvider === 'google.com') {
+                  const shouldLink = window.confirm(
+                    `An account with this email (${email}) already exists using Google sign-in. Click OK to sign in with your Google account instead.`
+                  );
+                  
+                  if (shouldLink) {
+                    try {
+                      // Sign in with Google
+                      const provider = new GoogleAuthProvider();
+                      provider.setCustomParameters({
+                        login_hint: email
+                      });
+                      const result = await signInWithPopup(auth, provider);
+                      
+                      // Verify the email matches
+                      if (result.user.email !== email) {
+                        await auth.signOut();
+                        setError('The Google account email does not match. Please use the correct Google account.');
+                        setLoading(false);
+                        return;
+                      }
+                      
+                      userCredential = result;
+                      alert('Signed in successfully with Google! Please use Google sign-in for this email address in the future.');
+                    } catch (googleError: any) {
+                      if (googleError.code === 'auth/popup-closed-by-user') {
+                        setError('Sign-in cancelled. Please try again.');
+                      } else {
+                        setError(googleError.message || 'Failed to sign in with Google');
+                      }
+                      setLoading(false);
+                      return;
+                    }
+                  } else {
+                    setError('Please sign in with Google or use a different email.');
+                    setLoading(false);
+                    return;
+                  }
+                } else {
+                  setError(`This email is already registered with ${existingProvider}. Please sign in instead.`);
+                  setLoading(false);
+                  return;
+                }
+              } else {
+                throw err;
+              }
+            } catch (linkErr: any) {
+              setError(linkErr.message || 'Failed to link accounts');
+              setLoading(false);
+              return;
+            }
+          } else {
+            throw err;
+          }
+        }
       } else {
         userCredential = await signInWithEmailAndPassword(auth, email, password);
       }
       
-      const idToken = await userCredential.user.getIdToken();
-      setToken(idToken);
-      setUser(userCredential.user);
+      if (userCredential) {
+        const idToken = await userCredential.user.getIdToken();
+        setToken(idToken);
+        setUser(userCredential.user);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -48,10 +128,58 @@ export default function LoginPage() {
 
     try {
       const provider = new GoogleAuthProvider();
-      const userCredential = await signInWithPopup(auth, provider);
-      const idToken = await userCredential.user.getIdToken();
-      setToken(idToken);
-      setUser(userCredential.user);
+      let userCredential;
+      
+      try {
+        userCredential = await signInWithPopup(auth, provider);
+      } catch (err: any) {
+        // Check if account exists with email/password
+        if (err.code === 'auth/account-exists-with-different-credential') {
+          const email = err.customData?.email;
+          
+          if (email) {
+            const signInMethods = await fetchSignInMethodsForEmail(auth, email);
+            
+            if (signInMethods.includes('password')) {
+              const shouldLink = window.confirm(
+                `An account with this email already exists using email/password. Would you like to link your Google account to this existing account? Click OK to continue.`
+              );
+              
+              if (shouldLink) {
+                const userPassword = prompt('Please enter your password to link accounts:');
+                
+                if (userPassword) {
+                  // Sign in with email/password first
+                  const result = await signInWithEmailAndPassword(auth, email, userPassword);
+                  
+                  // Link with Google
+                  await linkWithPopup(result.user, provider);
+                  
+                  userCredential = result;
+                  setError('');
+                  alert('Accounts successfully linked! You can now sign in with either Google or email/password.');
+                } else {
+                  throw new Error('Password is required to link accounts.');
+                }
+              } else {
+                throw new Error('Please sign in with email/password instead.');
+              }
+            } else {
+              throw err;
+            }
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
+      
+      if (userCredential) {
+        const idToken = await userCredential.user.getIdToken();
+        setToken(idToken);
+        setUser(userCredential.user);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
